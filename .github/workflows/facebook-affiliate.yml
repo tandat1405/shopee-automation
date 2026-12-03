@@ -1,6 +1,9 @@
 name: Facebook Affiliate
 
 on:
+  schedule:
+    # 12:37 and 18:37 in Vietnam (UTC+7).
+    - cron: "37 5,11 * * *"
   workflow_dispatch:
     inputs:
       publish:
@@ -17,7 +20,7 @@ concurrency:
 
 jobs:
   preview:
-    if: ${{ !inputs.publish }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +31,7 @@ jobs:
       - run: python -m src.facebook_affiliate --dry-run --limit 1
 
   publish:
-    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) }}
     permissions:
       contents: write
     runs-on: ubuntu-latest

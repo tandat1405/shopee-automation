@@ -25,12 +25,25 @@ class ProductTracker:
 
         return max(unposted, key=lambda x: x["create_time"])
 
-    def mark_posted(self, item_id: str, threads_post_id: str) -> None:
+    @property
+    def pending_facebook(self) -> dict | None:
+        return self._data.get("pending_facebook")
+
+    def mark_posted(
+        self, item_id: str, threads_post_id: str, *, pending_facebook: dict | None = None
+    ) -> None:
         self._data["posted"].append({
             "item_id": item_id,
             "posted_at": datetime.now(timezone.utc).isoformat(),
             "threads_post_id": threads_post_id,
         })
+        if pending_facebook is not None:
+            self._data["pending_facebook"] = pending_facebook
+        self._write()
+
+    def mark_facebook_posted(self, facebook_post_id: str) -> None:
+        self._data["posted"][-1]["facebook_post_id"] = facebook_post_id
+        del self._data["pending_facebook"]
         self._write()
 
     def _write(self) -> None:

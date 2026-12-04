@@ -2,8 +2,9 @@ name: Facebook Affiliate
 
 on:
   schedule:
-    # 12:37 and 18:37 in Vietnam (UTC+7).
-    - cron: "37 5,11 * * *"
+    # 14:00 and 18:37 in Vietnam (UTC+7).
+    - cron: "0 7 * * *"
+    - cron: "37 11 * * *"
   workflow_dispatch:
     inputs:
       publish:

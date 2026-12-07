@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 
+
+
 class AffiliateState:
     def __init__(self, path: Path, page_id: str):
         self.path = path
@@ -16,9 +18,11 @@ class AffiliateState:
             self.entries = {}
         self.page_id = page_id
 
+
     def slots(self, day: str) -> int:
         used = sum(entry["day"] == day for entry in self.entries.values())
-        return max(0, 2 - used)
+        return max(0, 3 - used)
+
 
     def record(self, item_id: str, day: str, status: str, post_id: str = "") -> None:
         self.entries[item_id] = {"day": day, "status": status, "post_id": post_id}

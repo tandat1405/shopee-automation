@@ -1,15 +1,43 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from src.facebook_affiliate import PAGE_ID, run_queue, resolve
 from src.facebook_affiliate_queue import AffiliateItem, load_queue
 from src.facebook_affiliate_reel import prepare_reel
 from src.facebook_affiliate_state import AffiliateState
+from src.facebook_client import FacebookClient, FacebookAPIError
 
 
 class AffiliateTests(unittest.TestCase):
+    def test_failed_remote_reservation_prevents_publishing(self):
+        item = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))[0]
+        with TemporaryDirectory() as temp:
+            sync = Mock(side_effect=OSError("push failed"))
+            state = AffiliateState(Path(temp) / "state.json", PAGE_ID, sync=sync)
+            publisher = Mock()
+            with self.assertRaisesRegex(OSError, "push failed"):
+                run_queue([item], state, day="2026-12-04", publisher=publisher)
+            sync.assert_called_once_with(state.path)
+            publisher.publish_reel.assert_not_called()
+
+    def test_explicit_meta_rejection_releases_reservation_and_allows_retry(self):
+        item = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))[0]
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            state = AffiliateState(path, PAGE_ID)
+            rejected = Mock(status_code=400, json=Mock(return_value={"error": {"code": 190}}))
+            with patch("src.facebook_client.requests.post", return_value=rejected):
+                with self.assertRaises(FacebookAPIError):
+                    run_queue([item], state, day="2026-12-04", publisher=FacebookClient(PAGE_ID, "test"))
+            state = AffiliateState(path, PAGE_ID)
+            self.assertEqual(state.slots("2026-12-04"), 3)
+            publisher = Mock()
+            publisher.publish_reel.return_value = "reel-1"
+            run_queue([item], state, day="2026-12-04", publisher=publisher)
+            publisher.publish_reel.assert_called_once()
+
     def test_actual_queue(self):
         items = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))
         self.assertEqual(len(items), 20)
@@ -36,14 +64,21 @@ class AffiliateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 run_queue(items, state, day="2026-12-03", publisher=publisher)
             state = AffiliateState(path, PAGE_ID)
-            self.assertEqual(state.slots("2026-12-03"), 0)
+            self.assertEqual(state.slots("2026-12-03"), 1)
             self.assertEqual(state.entries[items[1].item_id]["status"], "needs_review")
-            run_queue(items, state, day="2026-12-03", publisher=publisher)
-            publisher.publish_photo_post.assert_called_once()
-            self.assertEqual(publisher.publish_reel.call_args.args[0].splitlines()[0],
+            publisher.publish_photo_post.side_effect = None
+            publisher.publish_photo_post.return_value = "photo-3"
+            publisher.publish_reel.return_value = "reel-3"
+            run_queue(items, state, day="2026-12-03", publisher=publisher, limit=1)
+            self.assertEqual(len(state.entries), 3)
+            self.assertEqual(state.slots("2026-12-03"), 0)
+            calls = publisher.mock_calls.copy()
+            run_queue(items, state, day="2026-12-03", publisher=publisher, limit=1)
+            self.assertEqual(publisher.mock_calls, calls)
+            self.assertEqual(publisher.publish_reel.call_args_list[0].args[0].splitlines()[0],
                              f"📍Link mua: {items[0].affiliate_url}")
             resolve(state, items[0].item_id, "reel-1", "2026-12-04")
-            self.assertEqual(state.slots("2026-12-04"), 1)
+            self.assertEqual(state.slots("2026-12-04"), 2)
 
     def test_scheduled_run_submits_one_item(self):
         items = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))

@@ -4,3 +4,6 @@ __pycache__/
 .pytest_cache/
 .superpowers/
 *.egg-info/
+/.env.local
+/node_modules/
+/outputs/shopee-media/

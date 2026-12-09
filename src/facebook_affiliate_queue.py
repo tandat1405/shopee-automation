@@ -1,3 +1,4 @@
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,11 +18,32 @@ class AffiliateItem:
 
 
 def load_queue(path: Path) -> list[AffiliateItem]:
+    if path.suffix.lower() == ".csv":
+        return _load_shopee_csv(path)
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
         return _read_rows(workbook["Facebook Reels"].iter_rows(min_row=8, values_only=True))
     finally:
         workbook.close()
+
+
+def _load_shopee_csv(path: Path) -> list[AffiliateItem]:
+    fields = ("Item Id", "Item Name", "Product Link", "Offer Link")
+    items = {}
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        rows = csv.DictReader(source)
+        if missing := set(fields) - set(rows.fieldnames or ()):
+            raise ValueError(f"Thiếu cột CSV: {', '.join(sorted(missing))}")
+        for row in rows:
+            item_id, name, product, affiliate = ((row[field] or "").strip() for field in fields)
+            if not item_id.isascii() or not item_id.isdecimal() or not name:
+                raise ValueError(f"Dòng {rows.line_num}: thiếu mã hoặc tên sản phẩm")
+            for url in (product, affiliate):
+                parts = urlsplit(url)
+                if parts.scheme != "https" or not parts.hostname:
+                    raise ValueError(f"Dòng {rows.line_num}: URL cần dùng HTTPS")
+            items.setdefault(item_id, AffiliateItem(item_id, name, product, affiliate, "", "", ()))
+    return list(items.values())
 
 
 def _read_rows(rows) -> list[AffiliateItem]:

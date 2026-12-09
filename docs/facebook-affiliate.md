@@ -26,6 +26,23 @@ Lệnh đăng một mục qua Graph API. Reel dùng URL video, bài thường d�
 python -m src.facebook_affiliate --confirm ITEM_ID FACEBOOK_POST_ID
 ```
 
-Mục `needs_review` cho biết lần đăng ảnh chưa có kết quả chắc chắn. Kiểm tra Page trước khi ghi nhận ID hoặc đưa mục trở lại hàng đợi. Giữ file trạng thái trên cùng máy chạy để tránh đăng trùng.
+Mục `needs_review` cho biết một lượt đã giữ chỗ nhưng chưa xác nhận được kết quả. Kiểm tra Page trước khi ghi nhận ID hoặc đưa mục trở lại hàng đợi. Khi Meta trả lỗi từ chối rõ ràng, script giải phóng lượt và giữ mục trong hàng đợi để thử lại.
 
-Hai mốc chạy local là 12:37 và 18:37 theo giờ Việt Nam. Mỗi lượt xử lý tối đa một mục. Workflow GitHub Actions trong repo dùng để xem trước.
+Đặt ba lượt chạy mỗi ngày theo giờ Việt Nam ở cronjob bên ngoài. Giới hạn đăng là 3 bài/ngày. Cronjob gọi API `workflow_dispatch` của `facebook-affiliate.yml` với body `{"ref":"main"}`. Mỗi lượt dispatch trên `main`, kể cả khi bấm **Run workflow**, đăng tối đa một mục.
+
+Workflow ghi lượt giữ chỗ lên `main` trước khi gọi Meta. Nếu đẩy trạng thái thất bại, lượt dừng. Nếu đã gọi Meta nhưng chưa lưu được kết quả lên `main`, mục giữ trạng thái `needs_review` để kiểm tra trước khi thử lại. Khi workflow đang phụ trách đăng, dùng nút chạy tay trên GitHub Actions để chạy bù qua cùng hàng đợi.
+
+## Tải media từ Shopee
+
+Cài Node.js 22 và Chromium của Playwright để tải media từ file CSV xuất bởi Shopee Affiliate.
+
+```sh
+npm install --no-save --no-package-lock playwright@1.62.1
+npx playwright install chromium
+python -m src.shopee_media /path/to/BatchProductLinks.csv
+python -m src.facebook_affiliate --queue /path/to/BatchProductLinks.csv --dry-run
+```
+
+Lệnh tải lưu file vào `outputs/shopee-media/<Item Id>/` và in danh sách file theo sản phẩm. Có thể đổi thư mục bằng `--output`. File trùng nội dung dùng cùng một tên SHA-256. Khi Shopee tạm thời không trả media, lệnh dùng lại file đã lưu cho sản phẩm. Lệnh trả mã 1 nếu còn mục thiếu media. Có thể đặt `SHOPEE_BROWSER_CHANNEL=chrome` để dùng Chrome đã cài sẵn.
+
+Workflow Facebook Affiliate dùng `--download-media` cho các mục Excel chưa có link video. Video tải được dùng cho Reel. Ảnh tải được dùng cho bài từ một đến bốn ảnh và các link ảnh trong Excel phục vụ dự phòng khi Shopee không trả media. Nếu Meta từ chối rõ ràng ở bước tải video, bài có thể chuyển sang ảnh. Nếu yêu cầu đăng Reel đã gửi mà kết quả chưa rõ, mục vẫn giữ trạng thái `needs_review`.

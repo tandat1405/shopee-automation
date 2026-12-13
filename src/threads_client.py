@@ -42,8 +42,27 @@ class ThreadsClient:
             raise ThreadsAPIError(f"Container creation failed: {response}")
         return response["id"]
 
-    def _poll_container(self, container_id: str) -> None:
-        for _ in range(self.MAX_POLL_ATTEMPTS):
+    def _media_container(self, **params) -> str:
+        result = self._post(f"/{self._user_id}/threads", params)
+        if not result.get("id"):
+            raise ThreadsAPIError("Media container creation failed")
+        self._poll_container(result["id"], attempts=60)
+        return result["id"]
+
+    def publish_gallery(self, text: str, images: list[str]) -> str:
+        children = [
+            self._media_container(media_type="IMAGE", image_url=url, is_carousel_item="true")
+            for url in images
+        ]
+        parent = self._media_container(media_type="CAROUSEL", children=",".join(children), text=text)
+        return self._publish(parent)
+
+    def publish_video(self, text: str, url: str) -> str:
+        container = self._media_container(media_type="VIDEO", video_url=url, text=text)
+        return self._publish(container)
+
+    def _poll_container(self, container_id: str, *, attempts=None) -> None:
+        for _ in range(attempts or self.MAX_POLL_ATTEMPTS):
             response = self._get(
                 f"/{container_id}",
                 {"fields": "status,error_message"},
@@ -72,7 +91,7 @@ class ThreadsClient:
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.RequestException as e:
-            raise ThreadsAPIError(str(e)) from e
+            raise ThreadsAPIError(f"Threads POST failed: {type(e).__name__}") from None
 
     def _get(self, path: str, params: dict) -> dict:
         merged = {**params, "access_token": self._access_token}
@@ -81,4 +100,4 @@ class ThreadsClient:
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.RequestException as e:
-            raise ThreadsAPIError(str(e)) from e
+            raise ThreadsAPIError(f"Threads GET failed: {type(e).__name__}") from None

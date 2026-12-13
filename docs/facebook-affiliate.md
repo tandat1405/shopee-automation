@@ -20,7 +20,7 @@ set +a
 python -m src.facebook_affiliate --publish --limit 1
 ```
 
-Lệnh đăng một mục qua Graph API. Reel dùng URL video, bài thường dùng bốn ảnh. Cả hai đặt link affiliate ở dòng đầu caption. Reel được ghi `submitted` khi Meta đã nhận lệnh. Sau khi xác minh Reel công khai, có thể cập nhật trạng thái bằng ID bài:
+Lệnh đăng một mục qua Graph API. Reel dùng URL video, bài thường dùng 3–4 ảnh khác nhau. Cả hai đặt link affiliate ở dòng đầu caption. Reel được ghi `submitted` khi Meta đã nhận lệnh. Sau khi xác minh Reel công khai, có thể cập nhật trạng thái bằng ID bài:
 
 ```sh
 python -m src.facebook_affiliate --confirm ITEM_ID FACEBOOK_POST_ID
@@ -45,4 +45,4 @@ python -m src.facebook_affiliate --queue /path/to/BatchProductLinks.csv --dry-ru
 
 Lệnh tải lưu file vào `outputs/shopee-media/<Item Id>/` và in danh sách file theo sản phẩm. Có thể đổi thư mục bằng `--output`. File trùng nội dung dùng cùng một tên SHA-256. Khi Shopee tạm thời không trả media, lệnh dùng lại file đã lưu cho sản phẩm. Lệnh trả mã 1 nếu còn mục thiếu media. Có thể đặt `SHOPEE_BROWSER_CHANNEL=chrome` để dùng Chrome đã cài sẵn.
 
-Workflow Facebook Affiliate dùng `--download-media` cho các mục Excel chưa có link video. Video tải được dùng cho Reel. Ảnh tải được dùng cho bài từ một đến bốn ảnh và các link ảnh trong Excel phục vụ dự phòng khi Shopee không trả media. Nếu Meta từ chối rõ ràng ở bước tải video, bài có thể chuyển sang ảnh. Nếu yêu cầu đăng Reel đã gửi mà kết quả chưa rõ, mục vẫn giữ trạng thái `needs_review`.
+Với Excel, workflow ưu tiên link video để đăng Reel. Nếu không có video, workflow đăng trực tiếp 3–4 ảnh đã chọn trong Excel. Cả hai dùng cột `Nội dung bài` sau dòng link mua. Với CSV chưa có media, downloader tìm video hoặc tối đa bốn ảnh trên Shopee. Nếu Meta từ chối rõ ràng ở bước tải video, bài có thể chuyển sang ảnh. Nếu yêu cầu đăng Reel đã gửi mà kết quả chưa rõ, mục vẫn giữ trạng thái `needs_review`.

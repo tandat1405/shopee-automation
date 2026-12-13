@@ -31,7 +31,7 @@ def run_queue(items, state: AffiliateState, *, day: str, publisher=None, preview
     for item in (item for item in items if item.item_id not in state.entries):
         if not available:
             break
-        downloaded = downloader(item) if downloader and not item.video_url else Media()
+        downloaded = downloader(item) if downloader and not (item.video_url or item.image_urls) else Media()
         video = item.video_url or next(iter(downloaded.videos), None)
         images = list(downloaded.images[:4] or item.image_urls)
         if not (video or images):
@@ -94,7 +94,7 @@ def main() -> int:
     parser.add_argument("--state", type=Path, default=DEFAULT_STATE)
     parser.add_argument("--limit", type=int, choices=range(1, DAILY_POST_LIMIT + 1), default=2)
     parser.add_argument("--sync-git-state", action="store_true", help="Push each state change to origin/main")
-    parser.add_argument("--download-media", action="store_true", help="Tìm media trên Shopee cho mục Excel chưa có video")
+    parser.add_argument("--download-media", action="store_true", help="Tìm media trên Shopee cho mục chưa có video và ảnh")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--dry-run", action="store_true", help="Xem trước hai mục")
     action.add_argument("--publish", action="store_true", help="Đăng Reel hoặc bài ảnh qua Graph API")

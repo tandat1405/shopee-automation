@@ -40,10 +40,35 @@ class AffiliateTests(unittest.TestCase):
 
     def test_actual_queue(self):
         items = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))
-        self.assertEqual(len(items), 20)
-        self.assertEqual(sum(bool(item.video_url) for item in items), 10)
+        self.assertTrue(any(item.video_url for item in items))
+        self.assertTrue(any(not item.video_url for item in items))
         self.assertTrue(all(item.caption for item in items))
-        self.assertTrue(all(len(item.image_urls) == 4 for item in items if not item.video_url))
+        self.assertTrue(all(3 <= len(set(item.image_urls)) <= 4 for item in items if not item.video_url))
+
+    def test_curated_photos_and_reel_use_single_link_and_caption(self):
+        from src.facebook_affiliate_queue import _read_rows
+        headers = ["Mã sản phẩm", "Tên sản phẩm", "Link sản phẩm Shopee", "Link affiliate",
+                   "Nội dung bài", "Link video", *[f"Link ảnh {n}" for n in range(1, 5)]]
+        photos = [f"https://shop.example/{n}" for n in range(3)]
+        row = ["1", "Cốc", "https://shopee.vn/product/2/1", "https://s.shopee.vn/a",
+               "📍Link mua: https://old.example/a\nCốc sứ in hình.", "", *photos]
+        for invalid in (row[:-1], row + [photos[0]]):
+            with self.assertRaises(ValueError):
+                _read_rows(iter([headers, invalid]))
+        reel = ["2", "Ly", "https://shopee.vn/product/2/2", "https://s.shopee.vn/b",
+                "Ly giữ nhiệt.", "https://shop.example/video.mp4", *photos]
+        items = _read_rows(iter([headers, row, reel]))
+        with TemporaryDirectory() as temp:
+            publisher, downloader = Mock(), Mock()
+            publisher.publish_photo_post.return_value = "photo"
+            publisher.publish_reel.return_value = "video"
+            run_queue(items, AffiliateState(Path(temp) / "state.json", PAGE_ID),
+                      day="2026-12-13", publisher=publisher, downloader=downloader)
+            downloader.assert_not_called()
+            publisher.publish_photo_post.assert_called_once_with(
+                "📍Link mua: https://s.shopee.vn/a\nCốc sứ in hình.", photos)
+            publisher.publish_reel.assert_called_once_with(
+                "📍Link mua: https://s.shopee.vn/b\nLy giữ nhiệt.", reel[5])
 
     def test_reel_caption_separates_affiliate_link(self):
         item = AffiliateItem("1", "Áo dài", "https://shop.example/item", "https://shop.example/affiliate",

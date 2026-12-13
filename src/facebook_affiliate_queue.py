@@ -74,8 +74,8 @@ def _read_rows(rows) -> list[AffiliateItem]:
             raise ValueError(f"Dòng {number}: thiếu mã, tên hoặc link sản phẩm/affiliate")
         if item_id in items:
             raise ValueError(f"Dòng {number}: trùng mã sản phẩm {item_id}")
-        if not video_url and len(set(images)) != 4:
-            raise ValueError(f"Dòng {number}: bài thường cần 4 ảnh khác nhau")
+        if not video_url and not (3 <= len(images) == len(set(images)) <= 4):
+            raise ValueError(f"Dòng {number}: bài thường cần 3–4 ảnh khác nhau")
         for url in (product_url, affiliate_url, video_url, *images):
             if url and (urlsplit(url).scheme != "https" or not urlsplit(url).hostname):
                 raise ValueError(f"Dòng {number}: URL cần dùng HTTPS")

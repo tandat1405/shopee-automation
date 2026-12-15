@@ -28,30 +28,48 @@ def current_day() -> str:
 
 def run_queue(items, state: AffiliateState, *, day: str, publisher=None, preview=False, limit=2, downloader=None) -> None:
     available = min(limit, state.slots(day))
-    for item in (item for item in items if item.item_id not in state.entries):
-        if not available:
+    pending = [i for i in items if i.item_id not in state.entries]
+    last = next((e for e in reversed(state.entries.values()) if e["status"] != "needs_review"), {})
+    previous = last.get("kind")
+    if last and not previous:
+        previous = "photo" if last["status"] == "published" else "reel"
+    cache = {}
+    while available and pending:
+        # Prefer photo-only products so mixed media stays available for Reel slots.
+        if previous:
+            pending.sort(key=lambda i: bool(i.video_url) == (previous == "reel"))
+        for item in pending:
+            if item.item_id not in cache:
+                cache[item.item_id] = (downloader(item) if downloader and not
+                                       (item.video_url or item.image_urls) else Media())
+            downloaded = cache[item.item_id]
+            video = item.video_url or next(iter(downloaded.videos), None)
+            images = list(downloaded.images[:4] or item.image_urls)
+            if previous == "reel":
+                video = None
+            if video or (images and previous != "photo"):
+                break
+        else:
+            logger.warning("Không có media phù hợp cho lượt tiếp theo sau %s", previous)
             break
-        downloaded = downloader(item) if downloader and not (item.video_url or item.image_urls) else Media()
-        video = item.video_url or next(iter(downloaded.videos), None)
-        images = list(downloaded.images[:4] or item.image_urls)
-        if not (video or images):
-            logger.warning("%s | bỏ qua vì chưa có ảnh hoặc video", item.item_id)
-            continue
+        pending.remove(item)
+        kind = "reel" if video else "photo"
         text = f"📍Link mua: {item.affiliate_url}\n{caption_for(item)}"
         if preview:
             media = {"video_url": str(video)} if video else {"images": list(map(str, images))}
-            kind = "reel" if video else "photo"
             print(json.dumps({"item_id": item.item_id, "type": kind, "caption": text, **media}, ensure_ascii=False))
         else:
             # Persist before publishing so an interrupted request cannot silently repeat.
-            state.record(item.item_id, day, "needs_review")
+            state.record(item.item_id, day, "needs_review", kind=kind)
             try:
-                post_id, status = publish_media(publisher, text, video, images)
+                post_id, status = publish_media(publisher, text, video, images if previous != "photo" else [])
             except FacebookAPIRejected:
                 state.release(item.item_id)
                 raise
-            state.record(item.item_id, day, status, post_id)
+            kind = "reel" if status == "submitted" else "photo"
+            state.record(item.item_id, day, status, post_id, kind=kind)
             print(f"{item.item_id}: {status} {post_id}")
+        previous = kind
         available -= 1
 
 

@@ -115,3 +115,23 @@ class AffiliateTests(unittest.TestCase):
             self.assertEqual(len(state.entries), 1)
             publisher.publish_reel.assert_called_once()
             publisher.publish_photo_post.assert_not_called()
+
+    def test_alternates_across_runs_and_confirmation(self):
+        items = load_queue(Path("outputs/facebook-reels/facebook-reels.xlsx"))
+        videos = [i for i in items if i.video_url][:2]
+        photos = [i for i in items if not i.video_url][:3]
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "state.json"
+            state = AffiliateState(path, PAGE_ID)
+            state.record("old", "2026-12-14", "submitted", "old-video")
+            publisher = Mock()
+            publisher.publish_reel.side_effect = ["v1", "v2"]
+            publisher.publish_photo_post.side_effect = ["p1", "p2", "p3"]
+            for n in range(5):
+                day = "2026-12-15" if n < 3 else "2026-12-16"
+                state = AffiliateState(path, PAGE_ID)
+                run_queue(videos + photos, state, day=day, publisher=publisher, limit=1)
+                if n == 1:
+                    resolve(state, videos[0].item_id, "confirmed", day)
+            self.assertEqual([call[0] for call in publisher.mock_calls],
+                             ["publish_photo_post", "publish_reel"] * 2 + ["publish_photo_post"])

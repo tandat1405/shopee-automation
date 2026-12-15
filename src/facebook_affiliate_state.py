@@ -24,8 +24,11 @@ class AffiliateState:
         used = sum(entry["day"] == day for entry in self.entries.values())
         return max(0, DAILY_POST_LIMIT - used)
 
-    def record(self, item_id: str, day: str, status: str, post_id: str = "") -> None:
+    def record(self, item_id: str, day: str, status: str, post_id: str = "", *, kind=None) -> None:
+        kind = kind or self.entries.get(item_id, {}).get("kind")
         self.entries[item_id] = {"day": day, "status": status, "post_id": post_id}
+        if kind:
+            self.entries[item_id]["kind"] = kind
         self._save()
 
     def release(self, item_id: str) -> None:

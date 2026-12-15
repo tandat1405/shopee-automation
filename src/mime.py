@@ -64,6 +64,7 @@ def run_slot(now, path, threads, facebook, generate, sync):
     retry = next((r for r in state["posted"] if r.get("status") == "facebook_rejected"
                   and r["kind"] == slot and local.hour >= 12
                   and datetime.fromisoformat(r["posted_at"]).astimezone(VN).date() == local.date()), None)
+    threads_error = None
     if retry:
         entry = retry
         kind, caption = entry["kind"], entry["content"]
@@ -80,10 +81,14 @@ def run_slot(now, path, threads, facebook, generate, sync):
         state["posted"].append(entry)
         # Persist before each external write. Never replay a timed-out publication.
         checkpoint()
-        if kind == "photo":
-            entry["threads_post_id"] = threads.publish_gallery(caption, item["images"])
-        else:
-            entry["threads_post_id"] = threads.publish_video(caption, item["video"])
+        try:
+            if kind == "photo":
+                entry["threads_post_id"] = threads.publish_gallery(caption, item["images"])
+            else:
+                entry["threads_post_id"] = threads.publish_video(caption, item["video"])
+        except Exception as error:
+            entry["threads_status"] = "needs_review"
+            threads_error = error
     entry["status"] = "facebook_needs_review"
     checkpoint()
     try:
@@ -98,6 +103,8 @@ def run_slot(now, path, threads, facebook, generate, sync):
         checkpoint()
         raise
     checkpoint()
+    if threads_error is not None:
+        raise threads_error
     print(kind, entry["item_id"], entry["status"])
 
 

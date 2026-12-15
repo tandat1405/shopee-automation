@@ -107,3 +107,16 @@ def test_explicit_rejection_retries_facebook_only(setup):
     threads.publish_video.assert_called_once()
     generate.assert_called_once()
     assert json.loads(path.read_text())["posted"][-1]["facebook_post_id"] == "fb-id"
+
+
+def test_threads_timeout_does_not_skip_facebook_photo(setup):
+    path, threads, fb, _, _ = setup
+    threads.publish_gallery.side_effect = TimeoutError()
+    with pytest.raises(TimeoutError):
+        run_slot(NOON, *setup)
+    run_slot(NOON, *setup)
+    entry = json.loads(path.read_text())["posted"][0]
+    assert entry["threads_status"] == "needs_review"
+    assert entry["facebook_post_id"] == "fp"
+    threads.publish_gallery.assert_called_once()
+    fb.publish_photo_post.assert_called_once()
